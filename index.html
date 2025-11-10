@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>겨울의 흔적 — 서정 연애 시뮬레이터</title>
+<meta name="description" content="서정적인 겨울을 배경으로 한 인터랙티브 여여 로맨스 시뮬레이터. 선택에 따라 이야기가 바뀝니다.">
+<style>
+  :root{
+    --bg1:#071426;
+    --bg2:#081e2e;
+    --accent:#f7d794;
+    --soft:#cfe7e2;
+    --panel: rgba(255,255,255,0.04);
+    --glass: rgba(255,255,255,0.06);
+    --height:100vh;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family: "Noto Sans KR", -apple-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    background: radial-gradient(800px 400px at 10% 10%, rgba(255,255,255,0.03), transparent 10%),
+                linear-gradient(180deg,var(--bg1) 0%, var(--bg2) 60%);
+    color:#fff; height:var(--height); overflow:hidden;
+    -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+  }
+
+  /* app layout */
+  #app { display:flex; flex-direction:column; height:100%; width:100%; }
+  header{ display:flex; justify-content:space-between; align-items:center; padding:18px 28px; background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); backdrop-filter: blur(6px); }
+  .brand{display:flex; gap:12px; align-items:center}
+  .logo{
+    width:52px;height:52px;border-radius:12px;background:linear-gradient(135deg,#ffd89b,#f76b1c);
+    display:grid;place-items:center;color:#3b1f00;font-weight:800; font-size:20px; box-shadow:0 10px 30px rgba(0,0,0,0.5);
+  }
+  h1{font-size:18px}
+  .sub{font-size:12px; color:var(--soft); margin-top:2px}
+
+  /* main area */
+  main{flex:1; display:flex; gap:20px; padding:20px; align-items:stretch}
+  .stage{flex:1; min-width:300px; border-radius:14px; padding:20px; background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); box-shadow: 0 20px 50px rgba(0,0,0,0.6); position:relative; overflow:auto;}
+  .side{width:360px; min-width:260px; display:flex; flex-direction:column; gap:12px}
+
+  /* story text */
+  .scene-title{font-size:16px; margin-bottom:8px}
+  .narration{font-size:15px; line-height:1.8; color:#e6f6f4; white-space:pre-wrap}
+  .portrait{display:flex; gap:12px; align-items:center; margin-top:14px}
+  .avatar{width:84px; height:84px; border-radius:12px; background:linear-gradient(180deg,#2b6a4a,#18634d); display:grid; place-items:center; font-weight:700; font-size:18px; box-shadow:0 8px 20px rgba(0,0,0,0.5)}
+  .meta{font-size:13px;color:#cfeee8}
+
+  /* choices */
+  .choices{display:flex; flex-direction:column; gap:10px; margin-top:18px}
+  .choice{padding:12px 14px;border-radius:10px;background:var(--glass);border:1px solid rgba(255,255,255,0.03);cursor:pointer; text-align:left; transition:transform .15s ease, background .15s; font-size:14px}
+  .choice:hover{transform:translateY(-6px); background:rgba(255,255,255,0.04)}
+  .choice.small{padding:8px 10px;font-size:13px}
+
+  /* stats */
+  .stat-card{padding:12px;border-radius:10px;background:rgba(255,255,255,0.02); color:#dff7f0}
+  .meter{height:8px;background:rgba(255,255,255,0.04);border-radius:6px;overflow:hidden}
+  .meter > i{display:block;height:100%;background:linear-gradient(90deg,#ff6b6b,#ffd700);width:0%}
+
+  /* history */
+  .history{font-size:13px;color:#cfeee8; padding:10px; border-radius:8px; background:rgba(0,0,0,0.06); max-height:180px; overflow:auto}
+
+  /* footer */
+  footer{padding:12px 20px; display:flex; justify-content:space-between; align-items:center; font-size:13px; color:#cfeee8; border-top:1px solid rgba(255,255,255,0.02)}
+
+  /* snow decorative canvas (absolute) */
+  #snow{position:fixed; left:0; top:0; width:100%; height:100%; pointer-events:none; z-index:0}
+
+  /* responsive */
+  @media (max-width:1000px){
+    main{flex-direction:column}
+    .side{width:100%}
+  }
+</style>
+</head>
+<body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div id="app" role="application" aria-label="겨울의 흔적 - 연애 시뮬레이터">
+  <header>
+    <div class="brand">
+      <div class="logo">冬</div>
+      <div>
+        <h1>겨울의 흔적</h1>
+        <div class="sub">서정적인 겨울, 조용히 스며드는 두 사람의 이야기</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <button id="restart" class="choice small" style="background:rgba(255,255,255,0.02)">다시 시작</button>
+      <button id="saveBtn" class="choice small" style="background:rgba(255,255,255,0.02)">저장</button>
+      <button id="loadBtn" class="choice small" style="background:rgba(255,255,255,0.02)">불러오기</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage" aria-labelledby="sceneTitle">
+      <div class="scene-title" id="sceneTitle">프롤로그</div>
+      <div class="narration" id="narration">
+        차가운 공기 속, 작은 마을의 겨울.  
+        눈이 잔잔히 쌓이는 어느 오후, 당신은 오래전부터 마음 한 켠에 품어온 사람과 우연히 마주친다.
+      </div>
+
+      <div class="portrait" style="margin-bottom:6px">
+        <div class="avatar" id="avatar">당신</div>
+        <div>
+          <div class="meta" id="metaName">이름: <strong id="playerNameText">당신</strong></div>
+          <div class="meta" id="metaLine">나이대: 20대 초반 · 계절: 겨울</div>
+        </div>
+      </div>
+
+      <div class="choices" id="choices">
+        <!-- choices injected here -->
+      </div>
+
+      <div style="margin-top:18px">
+        <div class="stat-card" style="margin-bottom:10px">
+          <div style="display:flex;justify-content:space-between;margin-bottom:8px"><div>연대감</div><div id="statValue">0</div></div>
+          <div class="meter" aria-hidden="true"><i id="statBar" style="width:0%"></i></div>
+        </div>
+
+        <div class="stat-card">
+          <div style="font-size:13px;color:#cfeee8;margin-bottom:8px">대화 기록</div>
+          <div class="history" id="history">아직 선택을 하지 않았습니다.</div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="stat-card">
+        <div style="font-weight:700;margin-bottom:8px">캐릭터</div>
+        <div style="display:flex;gap:10px;align-items:center">
+          <div style="width:56px;height:56px;border-radius:10px;background:linear-gradient(180deg,#9ad3bc,#3b8d79);display:grid;place-items:center;font-weight:700">서</div>
+          <div>
+            <div style="font-weight:700">서연</div>
+            <div style="font-size:13px;color:#cfeee8">온화하고 조용한 말투</div>
+          </div>
+        </div>
+        <hr style="margin:10px 0;border:none;border-top:1px solid rgba(255,255,255,0.03)">
+        <div style="display:flex;gap:10px;align-items:center">
+          <div style="width:56px;height:56px;border-radius:10px;background:linear-gradient(180deg,#ffd9e8,#ff6b9f);display:grid;place-items:center;font-weight:700">하</div>
+          <div>
+            <div style="font-weight:700">하린</div>
+            <div style="font-size:13px;color:#cfeee8">직설적이지만 진심을 숨기지 않음</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div style="font-weight:700;margin-bottom:8px">플레이어 설정</div>
+        <label class="meta" for="playerName">이름</label>
+        <input id="playerName" placeholder="플레이어 이름 입력(기본: 당신)" style="width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#fff">
+        <div style="height:8px"></div>
+        <label class="meta" for="toneSelect">분위기</label>
+        <select id="toneSelect" style="width:100%;padding:8px;border-radius:8px;background:transparent;color:#fff;border:1px solid rgba(255,255,255,0.04)">
+          <option value="gentle">잔잔하고 따뜻하게</option>
+          <option value="melancholy">약간 쓸쓸하고 서정적으로</option>
+        </select>
+        <div style="height:8px"></div>
+        <button id="applySettings" class="choice small" style="background:rgba(255,255,255,0.02)">적용</button>
+      </div>
+
+      <div class="stat-card">
+        <div style="font-weight:700;margin-bottom:8px">엔딩 가이드</div>
+        <ul style="font-size:13px;color:#cfeee8;padding-left:18px;line-height:1.6">
+          <li>따뜻한 결말 — 연대감 높음</li>
+          <li>서늘한 결말 — 연대감 중간, 진실과 마주함</li>
+          <li>홀로 남는 결말 — 선택으로 인해 서로 멀어짐</li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <div>제작: 햄의 연애 시뮬레이터 — 서정 겨울 에디션</div>
+    <div id="progress">진행: 0 / 6</div>
+  </footer>
+</div>
+
+<script>
+/* ========== 눈 애니메이션 ========== */
+(function(){
+  const canvas = document.getElementById('snow');
+  const ctx = canvas.getContext('2d');
+  let w = canvas.width = innerWidth;
+  let h = canvas.height = innerHeight;
+  window.addEventListener('resize', ()=>{ w = canvas.width = innerWidth; h = canvas.height = innerHeight; });
+
+  const flakes = Array.from({length:120}).map(()=>({
+    x: Math.random()*w,
+    y: Math.random()*h,
+    r: Math.random()*2+0.6,
+    d: Math.random()*1.5+0.2,
+    a: Math.random()
+  }));
+  function draw(){
+    ctx.clearRect(0,0,w,h);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    flakes.forEach(f=>{
+      ctx.globalAlpha = f.a*0.9;
+      ctx.beginPath();
+      ctx.arc(f.x,f.y,f.r,0,Math.PI*2);
+      ctx.fill();
+      f.y += f.d + 0.3;
+      f.x += Math.sin(f.y*0.01) * 0.4;
+      if(f.y > h+10){ f.y = -10; f.x = Math.random()*w; }
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ========== 스토리 데이터 구조 ========== */
+/*
+ nodes: {
+   id: { title, text, choices: [ { text, next, effect } ], image? }
+ }
+ effect: function(state) { ... } // applied when choice selected
+*/
+
+const nodes = {
+  start: {
+    title: "프롤로그 — 마주침",
+    text: `눈이 잔잔히 내리던 오후. 오래 걷지 않았던 골목길에서 우연히 마주친 그녀.  
+하얀 스카프가 바람에 흔들렸고, 당신의 심장은 잠깐 말을 잃었다.`,
+    choices: [
+      { text: "조용히 미소 지으며 인사한다.", next: "meet_smile", effect: s => { s.affection += 5; s.progress++; } },
+      { text: "발걸음을 멈추고 말을 건넨다.", next: "meet_talk", effect: s => { s.affection += 2; s.progress++; } },
+      { text: "그냥 모른 척 지나친다.", next: "meet_pass", effect: s => { s.affection -= 5; s.progress++; } }
+    ]
+  },
+
+  meet_smile: {
+    title: "부드러운 시작",
+    text: `그녀는 놀란 듯 당신을 바라보다가, 곧 부드러운 미소를 돌려준다. 눈 속에서 반짝이는 그 미소는 어쩐지 익숙하다.`,
+    choices: [
+      { text: "이름을 묻는다.", next: "ask_name", effect: s => { s.affection += 4; s.progress++; } },
+      { text: "잠깐 같이 걸을래요, 하고 말한다.", next: "walk_together", effect: s => { s.affection += 6; s.progress++; } }
+    ]
+  },
+
+  meet_talk: {
+    title: "말의 첫 줄기",
+    text: `서늘한 공기 속에서도 그녀의 목소리는 따뜻하게 들렸다. 서로의 평범한 일상으로 대화는 옮겨간다.`,
+    choices: [
+      { text: "커피를 마시자고 제안한다.", next: "coffee", effect: s => { s.affection += 5; s.progress++; } },
+      { text: "서로의 취미를 묻는다.", next: "ask_hobby", effect: s => { s.affection += 3; s.progress++; } }
+    ]
+  },
+
+  meet_pass: {
+    title: "지나친 오후",
+    text: `당신은 발걸음을 옮겼다. 뒤돌아보니 그녀는 이미 골목 끝으로 사라졌다. 마음 한구석에 가벼운 죄책감.`,
+    choices: [
+      { text: "후회하며 돌아와 문득 인사한다.", next: "ask_name", effect: s => { s.affection += 1; s.progress++; } },
+      { text: "다음을 기약한다며 자신을 다독인다.", next: "alone_walk", effect: s => { s.affection -= 2; s.progress++; } }
+    ]
+  },
+
+  ask_name: {
+    title: "이름",
+    text: `"서연" — 그녀의 이름. 소리만 들어도 차분한 온기가 번진다. 당신은 자신의 이름을 말하며 이야기는 조금 더 가까워진다.`,
+    choices: [
+      { text: "다음에 만나 커피를 마시자고 말한다.", next: "coffee", effect: s => { s.affection += 6; s.progress++; } },
+      { text: "그냥 연락처라도 교환할까 말까 망설인다.", next: "hesitate_contact", effect: s => { s.affection += 1; s.progress++; } }
+    ]
+  },
+
+  walk_together: {
+    title: "같이 걷는 길",
+    text: `두 사람은 눈길을 함께 걸었다. 말은 많지 않았지만 그 침묵이 오히려 안온했다. 손잡을까 고민이 되던 순간...`,
+    choices: [
+      { text: "조심스럽게 손을 내민다.", next: "hold_hand", effect: s => { s.affection += 8; s.progress++; } },
+      { text: "그냥 옆에 서서 걷는다.", next: "walk_close", effect: s => { s.affection += 3; s.progress++; } }
+    ]
+  },
+
+  coffee: {
+    title: "작은 카페",
+    text: `작은 카페. 창가 자리, 따뜻한 라떼에서 김이 올랐다. 창밖엔 눈. 대화는 천천히, 조심스레 쌓여간다.`,
+    choices: [
+      { text: "서로의 상처에 대해 솔직해진다.", next: "talk_past", effect: s => { s.affection += 6; s.vulnerability += 1; s.progress++; } },
+      { text: "가벼운 농담으로 분위기를 부드럽게 한다.", next: "joke", effect: s => { s.affection += 4; s.progress++; } }
+    ]
+  },
+
+  ask_hobby: {
+    title: "취미 이야기",
+    text: `서연은 소설을 좋아한다고 했다. 당신은 그 말에 관심이 생긴다. 말이 물흐르듯 이어지고, 취미라는 공통분모가 생긴다.`,
+    choices: [
+      { text: "다음에 책을 같이 보자고 한다.", next: "book_meet", effect: s => { s.affection += 5; s.progress++; } },
+      { text: "추천해준 책을 당장 찾겠다며 활기차게 말한다.", next: "enthusiastic", effect: s => { s.affection += 3; s.progress++; } }
+    ]
+  },
+
+  hesitate_contact: {
+    title: "망설임",
+    text: `당신은 손을 내밀다가 멈춘다. 서연은 눈빛을 준다. 그 순간이 길어지자, 그녀의 표정에 미묘한 슬픔이 스친다.`,
+    choices: [
+      { text: "결국 연락처를 건넨다.", next: "coffee", effect: s => { s.affection += 4; s.progress++; } },
+      { text: "아무 말 없이 돌아선다.", next: "alone_walk", effect: s => { s.affection -= 4; s.progress++; } }
+    ]
+  },
+
+  hold_hand: {
+    title: "손의 온도",
+    text: `당신의 손을 잡은 순간, 서연의 손이 작게 떨렸다. 둘은 서로를 보며 웃었다. 말은 필요 없었다.`,
+    choices: [
+      { text: "가만히 손을 잡고 걷는다.", next: "coffee", effect: s => { s.affection += 6; s.progress++; } },
+      { text: "조금 과감히 고백한다.", next: "confess", effect: s => { s.affection += 10; s.progress++; } }
+    ]
+  },
+
+  walk_close: {
+    title: "가까운 거리",
+    text: `나는 옆에 섰다. 말 없이도 전달되는 편안함. 하지만 마음 한쪽에는 여전히 무언가 남아 있었다.`,
+    choices: [
+      { text: "커피라도 같이 하자고 제안한다.", next: "coffee", effect: s => { s.affection += 4; s.progress++; } },
+      { text: "그대로 헤어진다.", next: "alone_walk", effect: s => { s.affection -= 1; s.progress++; } }
+    ]
+  },
+
+  talk_past: {
+    title: "상처들",
+    text: `서연은 조용히 말했다. 이전의 실패, 상처, 그리고 사람이 남긴 흔적들. 당신은 진심으로 들어주려 노력한다.`,
+    choices: [
+      { text: "따뜻하게 안아준다.", next: "embrace", effect: s => { s.affection += 9; s.vulnerability += 1; s.progress++; } },
+      { text: "할 말이 많지만 우선 차분히 듣는다.", next: "listen", effect: s => { s.affection += 5; s.progress++; } }
+    ]
+  },
+
+  joke: {
+    title: "웃음",
+    text: `가벼운 농담 하나가 어색함을 녹인다. 서연의 웃음소리가 카페 안에 잔잔히 퍼진다.`,
+    choices: [
+      { text: "그 웃음을 더 들려달라고 한다.", next: "laugh_more", effect: s => { s.affection += 4; s.progress++; } },
+      { text: "진지한 질문으로 분위기를 바꾼다.", next: "talk_past", effect: s => { s.affection += 1; s.progress++; } }
+    ]
+  },
+
+  book_meet: {
+    title: "책 모임",
+    text: `다음 주말, 작은 서점에서 두 사람은 만나기로 약속한다. 책 페이지 사이로 서로의 취향이 스며든다.`,
+    choices: [
+      { text: "책을 선물한다.", next: "gift_book", effect: s => { s.affection += 7; s.progress++; } },
+      { text: "서점에서 오래 머문다.", next: "linger", effect: s => { s.affection += 4; s.progress++; } }
+    ]
+  },
+
+  enthusiastic: {
+    title: "열정",
+    text: `당신의 활기찬 말투에 서연은 웃었다. 그 웃음이 당신을 기쁘게 했다.`,
+    choices: [
+      { text: "곧바로 다음 약속을 잡자고 한다.", next: "book_meet", effect: s => { s.affection += 3; s.progress++; } },
+      { text: "천천히 알아가자고 말한다.", next: "linger", effect: s => { s.affection += 2; s.progress++; } }
+    ]
+  },
+
+  confess: {
+    title: "고백",
+    text: `심장이 거칠게 뛰었다. 당신은 겨울의 고요 속에서 솔직하게 마음을 전했다. 서연은 잠시 말을 잃었다.`,
+    choices: [
+      { text: "그녀의 반응을 기다린다.", next: "response_wait", effect: s => { /* no immediate change */ s.progress++; } },
+      { text: "혹시 부담스러웠나 하고 미안해한다.", next: "apologize", effect: s => { s.affection -= 2; s.progress++; } }
+    ]
+  },
+
+  embrace: {
+    title: "포옹",
+    text: `포근한 포옹. 두 사람의 체온이 서로에게 닿는다. 숨결이 가까워지고, 겨울이 조금 더 따뜻해졌다.`,
+    choices: [
+      { text: "서로의 눈을 바라본다.", next: "response_wait", effect: s => { s.affection += 8; s.progress++; } },
+      { text: "이 순간을 오래 기억하자고 속삭인다.", next: "promise", effect: s => { s.affection += 6; s.progress++; } }
+    ]
+  },
+
+  listen: {
+    title: "경청",
+    text: `그저 들어주는 것만으로도 누군가의 세상은 조금 바뀐다. 서연은 당신에게 감사하다고 했다.`,
+    choices: [
+      { text: "다음에 또 만나자고 말한다.", next: "book_meet", effect: s => { s.affection += 4; s.progress++; } },
+      { text: "작별 인사를 하고 헤어진다.", next: "alone_walk", effect: s => { s.affection -= 1; s.progress++; } }
+    ]
+  },
+
+  laugh_more: {
+    title: "더 많은 웃음",
+    text: `서연이 소리내어 웃는다. 그 소리는 차가운 공기 속에서도 따뜻하게 울렸다.`,
+    choices: [
+      { text: "그 웃음을 매일 듣고 싶다고 말한다.", next: "confess", effect: s => { s.affection += 5; s.progress++; } },
+      { text: "그저 웃음을 함께 나눈다.", next: "coffee", effect: s => { s.affection += 3; s.progress++; } }
+    ]
+  },
+
+  gift_book: {
+    title: "선물",
+    text: `겉표지에 당신의 손글씨로 작은 메모를 적었다. 서연은 감동한 듯 눈가가 촉촉해졌다.`,
+    choices: [
+      { text: "다음에도 이런 작은 선물을 준비하겠다고 말한다.", next: "promise", effect: s => { s.affection += 7; s.progress++; } },
+      { text: "그냥 웃으며 서점 밖으로 나선다.", next: "linger", effect: s => { s.affection += 3; s.progress++; } }
+    ]
+  },
+
+  linger: {
+    title: "서늘한 여운",
+    text: `서점의 낡은 의자에 앉아, 두 사람은 말 없이 책을 읽었다. 편안하지만 어딘가 아득한 기분.`,
+    choices: [
+      { text: "그 순간을 진심으로 즐긴다.", next: "promise", effect: s => { s.affection += 3; s.progress++; } },
+      { text: "감정을 정리하겠다고 말한다.", next: "alone_walk", effect: s => { s.affection -= 2; s.progress++; } }
+    ]
+  },
+
+  promise: {
+    title: "약속",
+    text: `"이 겨울, 네가 기억에 남는 날로 만들자." 당신은 그렇게 말한다. 서연은 부드럽게 고개를 끄덕였다.`,
+    choices: [
+      { text: "따뜻한 결말로 나아간다.", next: "ending_warm", effect: s => { s.affection += 8; s.progress=6; } },
+      { text: "여전히 망설이며 시간을 두자고 한다.", next: "ending_ambivalent", effect: s => { s.affection += 1; s.progress=6; } }
+    ]
+  },
+
+  response_wait: {
+    title: "반응",
+    text: `서연은 잠시 눈을 감았다가 당신을 바라보았다. 말은 적었지만, 눈빛이 많은 것을 전했다.`,
+    choices: [
+      { text: "그녀의 손을 꼭 잡는다.", next: "ending_warm", effect: s => { s.affection += 10; s.progress=6; } },
+      { text: "서연의 눈을 보고 진실을 말하라고 요구한다.", next: "ending_cold", effect: s => { s.affection -= 3; s.progress=6; } }
+    ]
+  },
+
+  apologize: {
+    title: "사과",
+    text: `당신의 사과에 서연은 잠깐 놀랐다. 그녀는 미소를 지으며 "괜찮아"라고 말했지만, 어딘가 불안한 기운.`,
+    choices: [
+      { text: "다음에 다시 만나자고 한다.", next: "book_meet", effect: s => { s.affection += 1; s.progress++; } },
+      { text: "그대로 헤어진다.", next: "alone_walk", effect: s => { s.affection -= 3; s.progress++; } }
+    ]
+  },
+
+  alone_walk: {
+    title: "혼자의 길",
+    text: `당신은 혼자 걸음을 재촉한다. 마음 속에 남은 여러 감정들이 조용히 따라온다.`,
+    choices: [
+      { text: "다음 기회를 기다린다.", next: "ending_ambivalent", effect: s => { s.affection += 0; s.progress=6; } },
+      { text: "이대로 마음을 접는다.", next: "ending_alone", effect: s => { s.affection -= 6; s.progress=6; } }
+    ]
+  },
+
+  /* ENDINGS */
+  ending_warm: {
+    title: "따뜻한 결말",
+    text: `눈이 녹을 듯한 햇살 아래, 당신과 서연은 서로의 온기를 확인했다. 말은 많지 않았지만, 서로를 향한 믿음이 천천히 쌓였다.  
+이 겨울은 서로에게 오래 남을 따뜻한 계절이 되었다.`,
+    choices: [
+      { text: "다시 시작", next: "start", effect: s => { s.reset(); } }
+    ]
+  },
+
+  ending_ambivalent: {
+    title: "여운이 남는 결말",
+    text: `서로에게 아직 말하지 못한 것들이 남아 있다. 가까이 있었지만, 완전히 닿지는 못한 시간.  
+그러나 가능성은 남아 있다 — 어느 쪽으로든, 아직 길은 열려 있다.`,
+    choices: [
+      { text: "다시 시작", next: "start", effect: s => { s.reset(); } }
+    ]
+  },
+
+  ending_cold: {
+    title: "서늘한 결말",
+    text: `너무 많은 것을 한꺼번에 요구한 탓일까. 그녀의 눈빛이 한순간 차가워졌다. 서로는 말없이 각자의 길로 돌아섰다.  
+겨울의 공기는 다시 차가워졌다.`,
+    choices: [
+      { text: "다시 시작", next: "start", effect: s => { s.reset(); } }
+    ]
+  },
+
+  ending_alone: {
+    title: "홀로 남는 결말",
+    text: `당신은 자신의 선택을 되돌아본다. 누군가와의 거리, 다가감과 물러섬. 이 겨울은 혼자여서 더 길게 느껴진다.  
+하지만 언젠가 다시 시작할 수 있을 것이다.`,
+    choices: [
+      { text: "다시 시작", next: "start", effect: s => { s.reset(); } }
+    ]
+  }
+};
+
+/* ========== 상태 관리 ========== */
+const state = {
+  node: 'start',
+  affection: 0, // 연대감(affection)
+  vulnerability: 0,
+  progress: 0,
+  history: [],
+  playerName: '당신',
+  tone: 'gentle',
+  reset() {
+    this.node = 'start';
+    this.affection = 0;
+    this.vulnerability = 0;
+    this.progress = 0;
+    this.history = [];
+    this.playerName = '당신';
+    this.tone = 'gentle';
+    applyUI();
+  }
+};
+
+/* ========== UI 업데이트 & 렌더링 ========== */
+const narrationEl = document.getElementById('narration');
+const choicesEl = document.getElementById('choices');
+const sceneTitleEl = document.getElementById('sceneTitle');
+const statBar = document.getElementById('statBar');
+const statValue = document.getElementById('statValue');
+const historyEl = document.getElementById('history');
+const progressEl = document.getElementById('progress');
+const avatarEl = document.getElementById('avatar');
+const playerNameInput = document.getElementById('playerName');
+const playerNameText = document.getElementById('playerNameText');
+const toneSelect = document.getElementById('toneSelect');
+
+function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+
+function renderNode(id){
+  const node = nodes[id];
+  if(!node) return console.error('Missing node', id);
+  sceneTitleEl.textContent = node.title || '';
+  narrationEl.textContent = node.text || '';
+  choicesEl.innerHTML = '';
+  node.choices.forEach(c => {
+    const btn = document.createElement('button');
+    btn.className = 'choice';
+    btn.textContent = c.text;
+    btn.addEventListener('click', ()=> choose(c));
+    choicesEl.appendChild(btn);
+  });
+
+  // update stats and meta
+  statValue.textContent = clamp(state.affection, -50, 999);
+  const pct = clamp((state.affection + 20) * 2.2, 0, 100); // map to 0-100 roughly
+  statBar.style.width = pct + '%';
+  historyEl.innerHTML = state.history.length ? state.history.join('<br><br>') : '아직 선택을 하지 않았습니다.';
+  progressEl.textContent = `진행: ${clamp(state.progress,0,6)} / 6`;
+  avatarEl.textContent = state.playerName.slice(0,2) || '당신';
+  playerNameText.textContent = state.playerName;
+}
+
+/* 선택 처리 */
+function choose(choice){
+  // apply effect if any
+  if(choice.effect && typeof choice.effect === 'function'){
+    try{ choice.effect(state); } catch(e){ console.error(e); }
+  }
+  // record to history
+  const record = `> ${nodes[state.node].title}\n${nodes[state.node].text}\n\n▶ 선택: ${choice.text}`;
+  state.history.unshift(record);
+  // move node
+  state.node = choice.next;
+  // if next is end state (progress maybe set to 6 in effects), render
+  renderNode(state.node);
+}
+
+/* 초기화 후 렌더 */
+function applyUI(){
+  // apply player name and tone
+  const name = (playerNameInput.value || '당신').trim();
+  state.playerName = name || '당신';
+  state.tone = toneSelect.value || 'gentle';
+  playerNameText.textContent = state.playerName;
+  renderNode(state.node);
+}
+
+/* ========== 버튼 events ========== */
+document.getElementById('restart').addEventListener('click', ()=>{
+  if(confirm('정말로 새로 시작할까요? 현재 진행은 초기화됩니다.')){ state.reset(); applyUI(); }
+});
+document.getElementById('applySettings').addEventListener('click', ()=>{
+  applyUI();
+  alert('설정이 적용되었습니다.');
+});
+
+/* 간단 저장/불러오기 (localStorage) */
+document.getElementById('saveBtn').addEventListener('click', ()=>{
+  const save = {
+    node: state.node, affection: state.affection, vulnerability: state.vulnerability,
+    progress: state.progress, history: state.history, playerName: state.playerName, tone: state.tone
+  };
+  localStorage.setItem('winter_sim_save', JSON.stringify(save));
+  alert('게임 저장 완료!');
+});
+document.getElementById('loadBtn').addEventListener('click', ()=>{
+  const raw = localStorage.getItem('winter_sim_save');
+  if(!raw){ alert('저장된 데이터가 없습니다.'); return; }
+  try{
+    const s = JSON.parse(raw);
+    state.node = s.node || 'start';
+    state.affection = s.affection || 0;
+    state.vulnerability = s.vulnerability || 0;
+    state.progress = s.progress || 0;
+    state.history = s.history || [];
+    state.playerName = s.playerName || '당신';
+    state.tone = s.tone || 'gentle';
+    playerNameInput.value = state.playerName;
+    toneSelect.value = state.tone;
+    applyUI();
+    alert('불러오기 완료!');
+  }catch(e){ alert('불러오기 실패: 데이터가 손상되었을 수 있습니다.'); }
+});
+
+/* ========== 시작 세팅 ========== */
+playerNameInput.value = state.playerName;
+toneSelect.value = state.tone;
+renderNode(state.node);
+
+/* ========== 접근성: 키보드로 선택(숫자키) ========== */
+window.addEventListener('keydown', (e)=>{
+  if(document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) return;
+  const choices = Array.from(document.querySelectorAll('#choices .choice'));
+  if(!choices.length) return;
+  if(e.key >= '1' && e.key <= String(Math.min(9, choices.length))){
+    const idx = Number(e.key) - 1;
+    choices[idx].click();
+  }
+});
+
+/* ========== 엔딩 선택 보정: 특정 affection에 따라 엔딩 변경 ========== */
+/* After each render, check if we're at an ending node and optionally swap to a different ending based on affection */
+(function wrapRenderNode(){
+  const originalRender = renderNode;
+  renderNode = function(id){
+    originalRender(id);
+    // If current node is one of the generic endings but affection suggests different tone, adjust
+    const endings = ['ending_warm','ending_ambivalent','ending_cold','ending_alone'];
+    if(endings.includes(id)){
+      // choose final ending by affection value if not explicitly forced
+      if(state.affection >= 15 && id !== 'ending_warm') {
+        originalRender('ending_warm'); state.node='ending_warm';
+      } else if(state.affection >= 5 && state.affection < 15 && id !== 'ending_ambivalent'){
+        originalRender('ending_ambivalent'); state.node='ending_ambivalent';
+      } else if(state.affection < 0 && id !== 'ending_cold'){
+        originalRender('ending_cold'); state.node='ending_cold';
+      } else if(state.affection <= -5 && id !== 'ending_alone'){
+        originalRender('ending_alone'); state.node='ending_alone';
+      }
+    }
+  };
+})();
+
+/* 보조: 자동 저장(선택 후) — 사용성 향상 */
+(function autoSave(){
+  const origChoose = choose;
+  choose = function(choice){
+    origChoose(choice);
+    // small auto-save
+    const save = {
+      node: state.node, affection: state.affection, vulnerability: state.vulnerability,
+      progress: state.progress, history: state.history.slice(0,30), playerName: state.playerName, tone: state.tone
+    };
+    try{ localStorage.setItem('winter_sim_autosave', JSON.stringify(save)); }catch(e){}
+  };
+})();
+
+/* 초반 도움 툴팁 */
+setTimeout(()=> {
+  if(confirm('게임 팁: 숫자키(1~)로 빠르게 선택할 수 있어요. 시작할까요?')){}
+}, 500);
+</script>
+</body>
+</html>
